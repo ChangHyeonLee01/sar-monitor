@@ -117,9 +117,9 @@ table.pt a{color:var(--acc)}
     <h2 id="m2dh">페어</h2>
     <div class="btns"><button id="m2cpS">장면 목록 복사</button><button id="m2cpP">페어 CSV 복사</button></div>
     <div class="note" id="m2cpst"></div>
-    <div class="scroll"><table class="pt" id="m2tbl"></table></div>
+    <div class="scroll" style="max-height:none"><table class="pt" id="m2tbl"></table></div>
     <h2 style="margin-top:12px">취득 목록</h2>
-    <div class="scroll"><table class="pt" id="m2acq"></table></div>
+    <div class="scroll" style="max-height:none"><table class="pt" id="m2acq"></table></div>
   </div>
   </div>
 
@@ -143,7 +143,7 @@ table.pt a{color:var(--acc)}
     · 상용: STAC 링크 트리 대신 S3 버킷 listing으로 item JSON을 전수 수집합니다(Umbra 루트 카탈로그의 링크 누락 대응). Capella는 collect당 1건이 되도록 SLC item만 사용합니다. Umbra의 <code>sar-data/tasks</code> 아래 STAC 없는 초기 데이터는 제외됩니다.<br>
     · 위성 위치: CelesTrak 최신 TLE를 SGP4로 전파한 계산값입니다(수 km 수준 오차). S1B는 운용 종료로 제외했습니다.<br>
     · UAVSAR: ASF의 POLSAR(취득 단위)·RPI(반복궤적 간섭쌍) 제품을 표시합니다. TropiSAR 등 2026년 캠페인도 UAVSAR 비행이라 ASF에 공개되는 대로 포함됩니다(비행 후 공개까지 수주~수개월 지연).<br>
-    · InSAR 페어: NISAR는 같은 트랙·프레임·궤도방향·관측모드(대역폭 코드)·편파를 하나의 스택으로 묶고, 같은 시각의 PR/UR 중복은 PR을 우선합니다. UAVSAR는 같은 flight line ID를 기본 스택으로 하고, heading이 같고 footprint 중심이 3 km 이내인 line은 같은 관측 기하로 합칩니다. AfriSAR(2016, 가봉)처럼 고도를 바꿔 여러 line으로 비행한 단층촬영 스택이 하나로 묶이며, 같은 날 다른 패스끼리의 페어(Δt를 시간 단위로 표시)도 포함합니다. AfriSAR 단층촬영 line의 site 이름(twenty, fortym, sixtym …)은 기준 line 대비 공칭 수직 오프셋을 뜻하는 것으로 보입니다. RPI에만 등장하는 취득도 포함합니다. 수직기선(Bperp)은 메타데이터에 없어 계산하지 않았습니다(NISAR는 궤도 tube를 좁게 유지하도록 운용). 마지막 열은 ASF에 이미 제작된 동일 쌍 산출물(NISAR GUNW / UAVSAR RPI)이 있는지 표시합니다.<br>
+    · InSAR 페어: NISAR는 같은 트랙·프레임·궤도방향·관측모드(대역폭 코드)·편파를 하나의 스택으로 묶고, 같은 시각의 PR/UR 중복은 PR을 우선합니다. UAVSAR는 같은 flight line ID를 기본 스택으로 하고, heading이 같고 footprint 중심의 cross-track 간격이 3 km 이내인 line은 같은 관측 기하로 합칩니다. AfriSAR(2016, 가봉)처럼 고도를 바꿔 여러 line으로 비행한 단층촬영 스택이 하나로 묶이며, 같은 날 다른 패스끼리의 페어(Δt를 시간 단위로 표시)도 포함합니다. AfriSAR 단층촬영 line의 site 이름(twenty, fortym, sixtym …)은 기준 line 대비 공칭 수직 오프셋을 뜻하는 것으로 보입니다. RPI에만 등장하는 취득도 포함합니다. 수직기선(Bperp)은 메타데이터에 없어 계산하지 않았습니다(NISAR는 궤도 tube를 좁게 유지하도록 운용). 마지막 열은 ASF에 이미 제작된 동일 쌍 산출물(NISAR GUNW / UAVSAR RPI)이 있는지 표시합니다.<br>
     · 위치/줌은 URL hash(#lat=..&lng=..&z=..)에 저장됩니다.
   </div>
 </aside>
@@ -705,11 +705,16 @@ async function uavStacks(common, maxDt, seqOnly){
     }
   }
   // 2) 같은 heading이고 footprint 중심이 3 km 이내인 line은 같은 관측 기하로 묶음
-  //    (AfriSAR처럼 고도만 바꿔 여러 line ID로 비행한 단층촬영/다중기선 스택 대응)
+  //    (AfriSAR처럼 고도만 바꿔 여러 line ID로 비행한 단층촬영/다중기선 스택 대응). 거리는 cross-track 성분만 사용
   const groups = [];
   for (const Ln of lines.values()){
     const c = Ln.cs.length ? [Ln.cs.reduce((s, v) => s + v[0], 0)/Ln.cs.length, Ln.cs.reduce((s, v) => s + v[1], 0)/Ln.cs.length] : null;
-    const km = g => c && g.c ? Math.hypot((g.c[0] - c[0])*111*Math.cos(c[1]*Math.PI/180), (g.c[1] - c[1])*111) : Infinity;
+    // 진행방향에 수직인(cross-track) 거리만 비교: 같은 기하라도 line 길이·구간이 달라 중심이 along-track으로 어긋날 수 있음
+    const km = g => {
+      if (!c || !g.c) return Infinity;
+      const h = (+g.heading)*Math.PI/180, x = (c[0] - g.c[0])*111*Math.cos(g.c[1]*Math.PI/180), y = (c[1] - g.c[1])*111;
+      return Math.abs(x*Math.cos(h) - y*Math.sin(h));
+    };
     const g = groups.find(g => g.band === Ln.band && g.heading === Ln.heading && km(g) < 3);
     if (g){ g.lines.push(Ln); } else groups.push({band:Ln.band, heading:Ln.heading, c, lines:[Ln]});
   }
@@ -729,7 +734,9 @@ const M2_PRESETS = {
   afri_mondah: {label:'AfriSAR 2016 · Mondah', lat:0.58,   lon:9.35,   s:'2016-02-20', e:'2016-03-15'},
   afri_pongara:{label:'AfriSAR 2016 · Pongara',lat:0.15,   lon:9.55,   s:'2016-02-20', e:'2016-03-15'},
   afri_rabi:   {label:'AfriSAR 2016 · Rabi',   lat:-1.92,  lon:9.88,   s:'2016-02-20', e:'2016-03-15'},
-  gabon24:     {label:'Gabon 2024-07 · Lopé',  lat:-0.30,  lon:11.70,  s:'2024-06-25', e:'2024-07-20'}
+  g24_pongara: {label:'Gabon 2024-07 · Pongara', lat:0.09, lon:9.55,  s:'2024-06-25', e:'2024-07-20'},
+  g24_mondah:  {label:'Gabon 2024-07 · Mondah',  lat:0.60, lon:9.44,  s:'2024-06-25', e:'2024-07-20'},
+  g24_makokou: {label:'Gabon 2024-07 · Makokou', lat:0.45, lon:12.85, s:'2024-06-25', e:'2024-07-20'}
 };
 $('m2pre').innerHTML = '<option value="">프리셋 선택…</option>' + Object.entries(M2_PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
 $('m2pre').addEventListener('change', () => {
