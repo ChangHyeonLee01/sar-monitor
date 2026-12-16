@@ -66,7 +66,10 @@ table.pt td.r,table.pt th.r{text-align:right}
 table.pt a{color:var(--acc)}
 .scroll{max-height:320px;overflow:auto}
 .mini{padding:2px 6px;font-size:11px;border-radius:4px;margin-left:2px}
-.dl{white-space:nowrap}.dl a{margin-right:4px}
+.dl a{margin-right:6px}
+tr.dlrow td{border-bottom:1px solid #262d38;padding:0 4px 6px;font-size:11px}
+tr.prow td{border-bottom:0}
+@media(min-width:701px){body.m2 #side{width:480px}body.m2 #map{left:480px}}
 @media(max-width:700px){#side{width:100%;height:46%;inset:auto 0 0 0;border-right:0;border-top:1px solid var(--line)}#map{inset:0 0 46% 0}}
 </style>
 </head>
@@ -576,6 +579,8 @@ function setMode(m){
   mode = m;
   $('tab1').classList.toggle('on', m === 1); $('tab2').classList.toggle('on', m === 2);
   $('mode1').hidden = m !== 1; $('mode2').hidden = m !== 2;
+  document.body.classList.toggle('m2', m === 2);
+  setTimeout(() => map.invalidateSize(), 50);
   for (const k of Object.keys(SRC)){
     const show = m === 1 && $('cb_'+k).checked;
     if (show) groups[k].layer.addTo(map); else map.removeLayer(groups[k].layer);
@@ -847,9 +852,9 @@ function selectStack(i){
   $('m2dlnote').innerHTML = x.uav
     ? 'UAVSAR: ASF의 POLSAR 제품은 다중관측(MLC/GRD) 편파 공분산이라 <b>SLC가 아닙니다</b>. 페어 간섭처리용 SLC 스택은 JPL UAVSAR 사이트에서 받아야 합니다. "받기" 열의 Vertex 링크에서 두 장면을 함께 열 수 있고, JPL 링크는 각 패스의 제품 페이지입니다.'
     : 'NISAR: R/S는 각 장면 다운로드, "둘 다"는 두 개를 새 탭으로 동시에 엽니다 (Earthdata 로그인 필요, 처음 한 번 이 사이트의 팝업 허용 필요). ⧉는 해당 페어의 wget 명령을 복사합니다.';
-  $('m2tbl').innerHTML = `<tr><th>#</th><th>Reference</th><th>Secondary</th><th class="r">Δt(일)</th><th>${x.prodName}</th><th>받기</th></tr>` +
-    x.pairs.map((p, k) => `<tr><td>${k + 1}</td><td>${when(x, p.ref.t)}</td><td>${when(x, p.sec.t)}</td><td class="r">${fmtDt(p.dt)}</td>
-      <td>${p.prod ? `<a href="${esc(p.prod)}" target="_blank" rel="noopener">있음</a>` : '–'}</td><td class="dl">${dlCell(x, p, k)}</td></tr>`).join('');
+  $('m2tbl').innerHTML = `<tr><th>#</th><th>Reference</th><th>Secondary</th><th class="r">Δt(일)</th><th>${x.prodName}</th></tr>` +
+    x.pairs.map((p, k) => `<tr class="prow"><td>${k + 1}</td><td>${when(x, p.ref.t)}</td><td>${when(x, p.sec.t)}</td><td class="r">${fmtDt(p.dt)}</td>
+      <td>${p.prod ? `<a href="${esc(p.prod)}" target="_blank" rel="noopener">있음</a>` : '–'}</td></tr><tr class="dlrow"><td></td><td colspan="4" class="dl">받기: ${dlCell(x, p, k)}</td></tr>`).join('');
   $('m2acq').innerHTML = `<tr><th>취득일</th><th>${x.idLabel}</th><th>출처</th><th>장면</th></tr>` +
     x.acq.map(a => `<tr><td>${when(x, a.t)}</td><td>${esc(a.id.replace(/^(cycle|flight) /, ''))}</td><td>${esc(a.src)}</td>
       <td>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.name)}">다운로드</a>` : esc(a.name)}</td></tr>`).join('');
